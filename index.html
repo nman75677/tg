@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>для тебе</title>
+  <title>кохаю тебе</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -16,7 +16,7 @@
       height: 100dvh;
       background: #000;
       overflow: hidden;
-      font-family: "SF Mono", "Menlo", "JetBrains Mono", "Consolas", monospace;
+      font-family: "SF Mono", "Menlo", "JetBrains Mono", "Consolas", "Courier New", monospace;
       user-select: none;
       -webkit-user-select: none;
     }
@@ -32,10 +32,10 @@
       bottom: max(14px, env(safe-area-inset-bottom));
       transform: translateX(-50%);
       width: min(92vw, 430px);
-      background: rgba(16, 16, 20, 0.90);
+      background: rgba(15, 15, 19, 0.90);
       border: 1px solid rgba(255, 255, 255, 0.11);
       border-radius: 14px;
-      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.78);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.80);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       overflow: hidden;
@@ -61,6 +61,8 @@
     .dot.r { background: #ff5f56; }
     .dot.y { background: #ffbd2e; }
     .dot.g { background: #27c93f; }
+    .header-right { display: flex; align-items: center; gap: 8px; }
+    .ver { font-size: 10px; color: #5f6675; }
     .close-btn {
       background: none;
       border: none;
@@ -68,10 +70,10 @@
       font-size: 17px;
       line-height: 1;
       cursor: pointer;
-      padding: 0 4px;
+      padding: 0 3px;
     }
     .code-viewport {
-      height: 114px;
+      height: 112px;
       overflow: hidden;
       position: relative;
       padding: 6px 0;
@@ -89,8 +91,8 @@
       border-left: 2px solid transparent;
     }
     .cl.active {
-      background: rgba(255, 95, 165, 0.11);
-      border-left-color: #ff62aa;
+      background: rgba(255, 90, 165, 0.11);
+      border-left-color: #ff5ea8;
     }
     .ln {
       width: 24px;
@@ -115,8 +117,11 @@
         <span class="dot y"></span>
         <span class="dot g"></span>
       </div>
-      <span>bloom.py — v3</span>
-      <button class="close-btn" id="closeCode" aria-label="Сховати код">×</button>
+      <span>bloom.py — main()</span>
+      <div class="header-right">
+        <span class="ver">v4</span>
+        <button class="close-btn" id="closeCode" aria-label="Сховати код">×</button>
+      </div>
     </div>
     <div class="code-viewport">
       <div class="code-lines" id="codeLines"></div>
@@ -125,17 +130,17 @@
 
   <script>
     // ======= НАЛАШТУВАННЯ =======
-    const DEFAULT_WORD = "длятебе"; // Щільна заливка без пробілів
-    const SHOW_CODE_CARD = true;    // false — сховати віконце з кодом знизу
-    const BLOOM_DURATION = 4.6;     // Тривалість розпускання (сек)
+    const DEFAULT_WORD = "кохаю*тебе*"; // Щоб без зірочок: "кохаю тебе "
+    const SHOW_CODE_CARD = true;        // false — приховати віконце з кодом знизу
+    const BLOOM_DURATION = 4.0;         // Тривалість розкриття бутона (сек)
     // ============================
 
     const params = new URLSearchParams(window.location.search);
     const rawText = (params.get("text") || "").trim();
-    const WORD = rawText || DEFAULT_WORD;
-    document.title = rawText || "для тебе";
+    const WORD = rawText ? (rawText.replace(/\s+/g, "*") + "*") : DEFAULT_WORD;
+    document.title = rawText || "кохаю тебе";
 
-    // Інтеграція з Telegram WebApp
+    // Інтеграція з Telegram Mini App
     const tg = window.Telegram && window.Telegram.WebApp;
     if (tg) {
       tg.ready();
@@ -147,50 +152,56 @@
     const canvas = document.getElementById("scene");
     const ctx = canvas.getContext("2d", { alpha: false });
 
+    // Офскрін-полотна: основний текст + вибірковий неоновий glow тільки для яскравих країв
     const sharpCanvas = document.createElement("canvas");
     const sharpCtx = sharpCanvas.getContext("2d");
+    const bloomSrcCanvas = document.createElement("canvas");
+    const bloomSrcCtx = bloomSrcCanvas.getContext("2d");
     const glowCanvas1 = document.createElement("canvas");
     const glowCtx1 = glowCanvas1.getContext("2d");
     const glowCanvas2 = document.createElement("canvas");
     const glowCtx2 = glowCanvas2.getContext("2d");
 
-    // Декоративна картка з кодом
+    // Декоративне віконце bloom.py
     const codeCard = document.getElementById("codeCard");
     const codeLinesEl = document.getElementById("codeLines");
     const closeCodeBtn = document.getElementById("closeCode");
     let codeVisible = SHOW_CODE_CARD;
     if (codeVisible) codeCard.classList.remove("hidden");
 
+    const titleSafe = (rawText || "кохаю тебе").replace(/"/g, "'");
     const PREVIEW_LINES = [
-      `<span class="kw">def</span> <span class="fn">petal</span>(layer, i, u, v, bloom):`,
-      `    k, length = LAYERS[layer]`,
-      `    phi = <span class="nu">2</span> * math.pi * i / k + phase`,
-      `    tilt = mix(<span class="nu">0.08</span>, end_angle, ease(bloom))`,
-      `    w = rose_width(u) * length * width_mul`,
-      `    lip = curl(u, v, bloom)`,
-      `    <span class="kw">return</span> rotate(phi, cup(u, v, tilt, lip), v * w)`,
+      `<span class="kw">def</span> <span class="fn">petal</span>(i, u, v, bloom):`,
+      `    p = i / (PETALS - <span class="nu">1</span>)`,
+      `    phi = i * <span class="nu">2.3999632</span>  <span class="fn"># golden angle</span>`,
+      `    tilt = mix(<span class="nu">0.08</span> + p * <span class="nu">0.34</span>, <span class="nu">0.14</span> + p * <span class="nu">1.18</span>, bloom)`,
+      `    r, y = integrate_spine(u, tilt, cup(u), curl(u))`,
+      `    theta = phi + v * half_arc(p) + twist(p, u)`,
+      `    <span class="kw">return</span> wrap_lip(r, y, theta, u, v)`,
       ``,
-      `<span class="kw">def</span> <span class="fn">shade</span>(normal, u, v, light):`,
+      `<span class="kw">def</span> <span class="fn">shade</span>(normal, u, v, light=(-<span class="nu">0.42</span>, <span class="nu">0.72</span>, <span class="nu">0.55</span>)):`,
       `    diffuse = max(<span class="nu">0.0</span>, dot(normal, light))`,
-      `    pocket = <span class="nu">0.04</span> + <span class="nu">0.96</span> * u ** <span class="nu">1.45</span>`,
-      `    rim = edge_lip(u, v) + fresnel(normal.z)`,
-      `    <span class="kw">return</span> (<span class="nu">0.04</span> + <span class="nu">0.62</span> * diffuse) * pocket + rim`,
+      `    cup_ao = <span class="nu">0.03</span> + <span class="nu">0.97</span> * u ** <span class="nu">1.55</span>`,
+      `    lip_rim = smoothstep(<span class="nu">0.76</span>, <span class="nu">0.99</span>, u) * <span class="nu">0.68</span>`,
+      `    <span class="kw">return</span> (<span class="nu">0.04</span> + <span class="nu">0.58</span> * diffuse) * cup_ao + lip_rim`,
       ``,
-      `<span class="kw">def</span> <span class="fn">crevice_ao</span>(zbuf, petal_id):`,
+      `<span class="kw">def</span> <span class="fn">edge_pass</span>(zbuf, pid, shade):`,
       `    <span class="kw">for</span> x, y <span class="kw">in</span> screen:`,
-      `        <span class="kw">if</span> behind_neighbor_petal(x, y):`,
-      `            darken(x, y, factor=<span class="nu">0.28</span>)`,
-      `        <span class="kw">elif</span> front_overlapping_edge(x, y):`,
-      `            brighten(x, y, boost=<span class="nu">0.16</span>)`,
+      `        <span class="kw">if</span> behind_neighbor(x, y, zbuf, pid):`,
+      `            shade[y][x] *= <span class="nu">0.20</span>`,
+      `        <span class="kw">elif</span> front_rim(x, y, zbuf, pid):`,
+      `            shade[y][x] += <span class="nu">0.42</span>`,
       ``,
       `<span class="kw">def</span> <span class="fn">render</span>(screen, t):`,
-      `    bloom = ease(min(<span class="nu">1.0</span>, t / <span class="nu">4.6</span>))`,
-      `    draw_layers(LAYERS, bloom, yaw=t * <span class="nu">0.26</span>)`,
-      `    crevice_ao(zbuf, petal_id)`,
-      `    screen.glow(strength=<span class="nu">0.28</span>)`,
+      `    bloom = ease(min(<span class="nu">1.0</span>, t / <span class="nu">4.0</span>))`,
+      `    zbuf, pid = rasterize_rose(<span class="nu">26</span>, bloom, yaw=t * <span class="nu">0.24</span>)`,
+      `    edge_pass(zbuf, pid, shade)`,
+      `    ch = WORD[(x + y * <span class="nu">3</span>) % len(WORD)]`,
+      `    screen.put(x, y, ch, pink(shade))`,
+      `    screen.selective_glow(threshold=<span class="nu">0.56</span>, strength=<span class="nu">0.68</span>)`,
       ``,
       `<span class="kw">def</span> <span class="fn">main</span>():`,
-      `    screen = Screen(title=<span class="st">"${(rawText || "для тебе").replace(/"/g, "'")}"</span>)`,
+      `    screen = Screen(title=<span class="st">"${titleSafe}"</span>)`,
       `    <span class="kw">while</span> screen.open:`,
       `        render(screen, screen.time)`,
       `        screen.flip(fps=<span class="nu">60</span>)`
@@ -200,86 +211,112 @@
       .join("");
     const codeLineNodes = Array.from(codeLinesEl.querySelectorAll(".cl"));
 
-    // 5 шарів округлих пелюсток троянди з природними вирізами по краю
-    const LAYERS = [
-      { count: 5, length: 0.38, widthMul: 0.68, openStart: 0.08, openEnd: 0.44, baseR: 0.06, cup: 0.68, curl: 0.24, yOff:  0.14, phaseOff: 0.10, delay: 0.00 },
-      { count: 5, length: 0.56, widthMul: 0.66, openStart: 0.15, openEnd: 0.64, baseR: 0.085, cup: 0.56, curl: 0.30, yOff:  0.09, phaseOff: 0.72, delay: 0.08 },
-      { count: 6, length: 0.74, widthMul: 0.62, openStart: 0.22, openEnd: 0.85, baseR: 0.11, cup: 0.46, curl: 0.36, yOff:  0.04, phaseOff: 0.35, delay: 0.16 },
-      { count: 7, length: 0.94, widthMul: 0.58, openStart: 0.29, openEnd: 1.07, baseR: 0.135, cup: 0.38, curl: 0.42, yOff: -0.02, phaseOff: 0.62, delay: 0.25 },
-      { count: 7, length: 1.12, widthMul: 0.58, openStart: 0.36, openEnd: 1.24, baseR: 0.16, cup: 0.31, curl: 0.48, yOff: -0.08, phaseOff: 0.18, delay: 0.34 }
-    ];
-
-    // Золотиста серединка
-    const STAMENS = Array.from({ length: 24 }, (_, i) => {
-      const ang = i * 2.39996;
-      const r = 0.015 + Math.sqrt(i / 24) * 0.085;
+    // Геометрія спіральної троянди (26 пелюсток по золотому куту)
+    const NUM_PETALS = 26;
+    const GOLDEN_ANGLE = 2.399963229728653;
+    const PETALS = Array.from({ length: NUM_PETALS }, (_, i) => {
+      const p = i / (NUM_PETALS - 1);
+      const jitterLen = 0.94 + 0.12 * (0.5 + 0.5 * Math.sin(i * 4.17));
+      const jitterTilt = Math.sin(i * 2.83) * 0.045;
+      const wavePhase = i * 1.73;
       return {
-        r,
-        ang,
-        h: 0.25 + (1 - r / 0.10) * 0.10,
-        ch: (i % 3 === 0) ? "*" : ((i % 2 === 0) ? "•" : "·")
+        i,
+        p,
+        phi: i * GOLDEN_ANGLE,
+        delay: p * 0.42,
+        baseR: 0.065 + Math.pow(p, 1.08) * 0.25,
+        yBase: 0.15 - p * 0.24,
+        length: (0.34 + 0.88 * Math.pow(p, 0.78)) * jitterLen,
+        tiltStart: 0.08 + p * 0.34,
+        tiltEnd: 0.14 + Math.pow(p, 0.92) * 1.18 + jitterTilt,
+        halfArc: 0.96 - p * 0.38,       // Внутрішні щільно обгортають центр, зовнішні — широкі заокруглені пелюстки
+        spiralTwist: (1 - p) * 0.44,    // Закручена спіраль у центрі
+        wavePhase,
+        cupStrength: 0.38 - p * 0.13,
+        curlStrength: 0.30 + p * 0.58,
+        lipScale: 0.15 + p * 0.15
       };
     });
 
-    const LX = -0.52, LY = 0.68, LZ = 0.52;
+    // Кілька делікатних відблисків глибоко в серединці спіралі
+    const CORE_SPARKS = Array.from({ length: 10 }, (_, i) => {
+      const ang = i * GOLDEN_ANGLE;
+      const r = 0.014 + Math.sqrt(i / 10) * 0.052;
+      return { r, ang, y: 0.22 + (1 - r / 0.066) * 0.08, ch: i % 2 === 0 ? "*" : "·" };
+    });
+
+    // Напрям світла (зліва-зверху)
+    const LX = -0.42, LY = 0.72, LZ = 0.55;
     const LLEN = Math.hypot(LX, LY, LZ);
     const LNX = LX / LLEN, LNY = LY / LLEN, LNZ = LZ / LLEN;
 
-    const U_STEPS = 44;
-    const V_STEPS = 32;
+    const U_STEPS = 48;
+    const V_STEPS = 36;
+    const spineR = new Float32Array(U_STEPS);
+    const spineY = new Float32Array(U_STEPS);
+    const spineSin = new Float32Array(U_STEPS);
+    const spineCos = new Float32Array(U_STEPS);
+    const wNormArr = new Float32Array(U_STEPS);
     const pxBuf = new Float32Array(U_STEPS * V_STEPS);
     const pyBuf = new Float32Array(U_STEPS * V_STEPS);
     const pzBuf = new Float32Array(U_STEPS * V_STEPS);
 
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    const mix = (a, b, k) => a + (b - a) * k;
+    const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+
+    // Профіль ширини пелюстки троянди (вужча біля основи, широка заокруглена верхівка)
+    for (let iu = 0; iu < U_STEPS; iu++) {
+      const u = iu / (U_STEPS - 1);
+      const raw = Math.pow(Math.max(0, u), 0.55) * Math.pow(Math.max(0, 1 - Math.pow(u, 2.25)), 0.36);
+      wNormArr[iu] = clamp(raw / 0.66, 0, 1);
+    }
+
     let W = 0, H = 0, dpr = 1;
     let cols = 0, rows = 0;
-    let cellW = 5.6, cellH = 7.8, fontSize = 8.2;
-    let originX = 0, originY = 0, centerX = 0, centerY = 0, scalePx = 110;
+    let cellW = 5.4, cellH = 7.2, fontSize = 8.4;
+    let originX = 0, originY = 0, centerX = 0, centerY = 0, scalePx = 140;
 
     let zBuf = new Float32Array(0);
     let pId = new Int16Array(0);
     let sBuf = new Float32Array(0);
     let uBuf = new Float32Array(0);
-    let cR = new Uint8ClampedArray(0);
-    let cG = new Uint8ClampedArray(0);
-    let cB = new Uint8ClampedArray(0);
-    let cA = new Float32Array(0);
+    let fBuf = new Uint8Array(0);
     let cCh = [];
 
-    // Можна крутити пальцем / мишкою
+    // Обертання пальцем або мишкою
     let dragging = false;
     let lastPX = 0, lastPY = 0;
     let dragYaw = 0;
-    let dragPitch = 0.90;
+    let dragPitch = 0.88;
 
-    const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
-    const mix = (a, b, k) => a + (b - a) * k;
-    const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
-    const roseWidth = u => Math.pow(u, 0.60) * Math.pow(Math.max(0, 1 - u), 0.32) / 0.552;
-
-    function pinkColor(s) {
-      s = clamp(s, 0, 1.18);
+    function roseColor(s) {
+      s = clamp(s, 0, 1.25);
       let r, g, b;
-      if (s < 0.24) {
-        const k = s / 0.24;
-        r = mix(18, 98, k);
-        g = mix(2, 6, k);
-        b = mix(10, 38, k);
-      } else if (s < 0.56) {
-        const k = (s - 0.24) / 0.32;
-        r = mix(98, 215, k);
-        g = mix(6, 32, k);
-        b = mix(38, 102, k);
-      } else if (s < 0.84) {
-        const k = (s - 0.56) / 0.28;
-        r = mix(215, 255, k);
-        g = mix(32, 132, k);
-        b = mix(102, 196, k);
+      if (s < 0.22) {
+        const k = s / 0.22;
+        r = mix(18, 92, k);
+        g = mix(1, 5, k);
+        b = mix(8, 36, k);
+      } else if (s < 0.52) {
+        const k = (s - 0.22) / 0.30;
+        r = mix(92, 212, k);
+        g = mix(5, 28, k);
+        b = mix(36, 98, k);
+      } else if (s < 0.82) {
+        const k = (s - 0.52) / 0.30;
+        r = mix(212, 255, k);
+        g = mix(28, 120, k);
+        b = mix(98, 186, k);
       } else {
-        const k = clamp((s - 0.84) / 0.34, 0, 1);
+        const k = clamp((s - 0.82) / 0.43, 0, 1);
         r = 255;
-        g = mix(132, 246, k);
-        b = mix(196, 252, k);
+        g = mix(120, 244, k);
+        b = mix(186, 250, k);
       }
       return [r | 0, g | 0, b | 0];
     }
@@ -287,7 +324,7 @@
     function resize() {
       W = window.innerWidth;
       H = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 3);
 
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
@@ -297,36 +334,38 @@
       sharpCanvas.height = canvas.height;
       sharpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      glowCanvas1.width = Math.max(80, Math.floor(W / 2.5));
-      glowCanvas1.height = Math.max(80, Math.floor(H / 2.5));
-      glowCanvas2.width = Math.max(40, Math.floor(W / 5));
-      glowCanvas2.height = Math.max(40, Math.floor(H / 5));
+      bloomSrcCanvas.width = canvas.width;
+      bloomSrcCanvas.height = canvas.height;
+      bloomSrcCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const usableH = codeVisible ? Math.max(240, H - 184) : Math.max(240, H - 28);
+      glowCanvas1.width = Math.max(80, Math.floor(W / 2.6));
+      glowCanvas1.height = Math.max(80, Math.floor(H / 2.6));
+      glowCanvas2.width = Math.max(40, Math.floor(W / 5.2));
+      glowCanvas2.height = Math.max(40, Math.floor(H / 5.2));
+
+      const usableH = codeVisible ? Math.max(240, H - 178) : Math.max(240, H - 24);
       const base = Math.min(W * 0.96, usableH * 0.96);
 
-      cellH = clamp(base / 48, 6.2, 11.2);
-      cellW = cellH * 0.72;
-      fontSize = cellH * 1.06;
+      // ~60 символів по ширині троянди навіть на екрані iPhone
+      cellH = clamp(base / 52, 6.2, 10.6);
+      cellW = cellH * 0.76;
+      fontSize = cellH * 1.15;
 
-      cols = Math.max(42, Math.floor((W * 0.96) / cellW));
-      rows = Math.max(32, Math.floor((usableH * 0.98) / cellH));
+      cols = Math.max(46, Math.floor((W * 0.98) / cellW));
+      rows = Math.max(34, Math.floor((usableH * 0.98) / cellH));
 
       centerX = W * 0.5;
       centerY = codeVisible ? usableH * 0.51 : H * 0.50;
       originX = centerX - (cols * cellW) * 0.5;
       originY = centerY - (rows * cellH) * 0.5;
-      scalePx = base * 0.295;
+      scalePx = base * 0.375;
 
       const total = cols * rows;
       zBuf = new Float32Array(total);
       pId = new Int16Array(total);
       sBuf = new Float32Array(total);
       uBuf = new Float32Array(total);
-      cR = new Uint8ClampedArray(total);
-      cG = new Uint8ClampedArray(total);
-      cB = new Uint8ClampedArray(total);
-      cA = new Float32Array(total);
+      fBuf = new Uint8Array(total);
       cCh = new Array(total);
     }
 
@@ -347,8 +386,8 @@
       const dy = e.clientY - lastPY;
       lastPX = e.clientX;
       lastPY = e.clientY;
-      dragYaw += dx * 0.009;
-      dragPitch = clamp(dragPitch + dy * 0.006, 0.30, 1.42);
+      dragYaw += dx * 0.0085;
+      dragPitch = clamp(dragPitch + dy * 0.0055, 0.34, 1.38);
     });
     const stopDrag = () => { dragging = false; };
     window.addEventListener("pointerup", stopDrag);
@@ -358,155 +397,177 @@
       if (!codeVisible) return;
       let activeIdx;
       if (t < BLOOM_DURATION) {
-        activeIdx = Math.floor(mix(0, 25, t / BLOOM_DURATION));
+        activeIdx = Math.floor(mix(0, 27, t / BLOOM_DURATION));
       } else {
-        const loop = (t - BLOOM_DURATION) % 10;
-        activeIdx = Math.floor(mix(14, codeLineNodes.length - 1, loop / 10));
+        const loop = (t - BLOOM_DURATION) % 11;
+        activeIdx = Math.floor(mix(14, codeLineNodes.length - 1, loop / 11));
       }
       activeIdx = clamp(activeIdx, 0, codeLineNodes.length - 1);
       for (let i = 0; i < codeLineNodes.length; i++) {
         codeLineNodes[i].classList.toggle("active", i === activeIdx);
       }
-      const maxScroll = Math.max(0, codeLineNodes.length * 16 - 102);
+      const maxScroll = Math.max(0, codeLineNodes.length * 16 - 100);
       const scrollY = clamp((activeIdx - 2.6) * 16, 0, maxScroll);
       codeLinesEl.style.transform = `translateY(-${scrollY}px)`;
     }
 
-    function renderFlower(t) {
+    function renderRose(t) {
       zBuf.fill(-1e9);
       pId.fill(-1);
-      cA.fill(0);
 
-      const globalBloom = easeOutCubic(clamp((t - 0.15) / BLOOM_DURATION, 0, 1));
-      const fadeIn = clamp(t / 0.7, 0, 1);
-      const yaw = t * 0.26 + dragYaw;
-      const pitch = clamp(dragPitch + Math.sin(t * 0.35) * 0.045, 0.30, 1.42);
+      const globalBloom = easeOutCubic(clamp((t - 0.12) / BLOOM_DURATION, 0, 1));
+      const fadeIn = clamp(t / 0.65, 0, 1);
+      const yaw = t * 0.24 + dragYaw;
+      const pitch = clamp(dragPitch + Math.sin(t * 0.34) * 0.04, 0.34, 1.38);
 
       const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
       const cpitch = Math.cos(pitch), spitch = Math.sin(pitch);
-      const camDist = 6.2;
+      const camDist = 6.4;
 
-      let petalCounter = 0;
+      for (let pi = 0; pi < NUM_PETALS; pi++) {
+        const P = PETALS[pi];
+        const lb = easeOutCubic(clamp((globalBloom - P.delay) / (1 - P.delay), 0, 1));
+        const grow = 0.28 + 0.72 * easeOutCubic(clamp(globalBloom * 1.12 - P.delay * 0.42, 0, 1));
+        const breath = Math.sin(t * 0.85 + P.p * 3.1) * 0.022 * lb;
 
-      for (let li = 0; li < LAYERS.length; li++) {
-        const L = LAYERS[li];
-        const lb = easeOutCubic(clamp((globalBloom - L.delay) / (1 - L.delay), 0, 1));
-        const scaleGrow = 0.24 + 0.76 * easeOutCubic(clamp(globalBloom * 1.15 - L.delay * 0.45, 0, 1));
-        const breath = Math.sin(t * 0.9 + li * 0.7) * 0.025 * lb;
+        const len = P.length * grow;
+        const ds = len / (U_STEPS - 1);
+        const tilt = mix(P.tiltStart, P.tiltEnd, lb) + breath;
 
-        for (let pi = 0; pi < L.count; pi++) {
-          const curPetalId = petalCounter++;
-          const phi = (2 * Math.PI * pi) / L.count + L.phaseOff;
-          const cphi = Math.cos(phi), sphi = Math.sin(phi);
-          const tilt = mix(L.openStart, L.openEnd, lb) + breath;
+        // Плавна інтеграція осьової кривої пелюстки
+        let rS = P.baseR * grow;
+        let yS = P.yBase * grow;
+        for (let iu = 0; iu < U_STEPS; iu++) {
+          const u = iu / (U_STEPS - 1);
+          const cupIn = -P.cupStrength * Math.sin(u * Math.PI * 0.92);
+          const curlOut = P.curlStrength * lb * (u * u * u * 0.65 + u * u * 0.35);
+          const angle = tilt + cupIn + curlOut;
+          const sinA = Math.sin(angle);
+          const cosA = Math.cos(angle);
+          spineR[iu] = rS;
+          spineY[iu] = yS;
+          spineSin[iu] = sinA;
+          spineCos[iu] = cosA;
+          rS += sinA * ds;
+          yS += cosA * ds;
+        }
 
-          for (let iu = 0; iu < U_STEPS; iu++) {
-            const u = iu / (U_STEPS - 1);
-            const s = u * L.length * scaleGrow;
-            const angle = tilt
-              + (L.curl * lb) * (u * u)
-              - 0.14 * L.cup * Math.sin(Math.PI * u);
-            const sinA = Math.sin(angle), cosA = Math.cos(angle);
-            const baseR = L.baseR * scaleGrow;
-            const w = L.length * L.widthMul * scaleGrow * roseWidth(u);
-            const lipBase = Math.pow(Math.max(0, (u - 0.65) / 0.35), 2.0) * L.length * 0.14 * lb * scaleGrow;
+        // Обгортання пелюстки навколо осі + відігнутий верхній край
+        for (let iu = 0; iu < U_STEPS; iu++) {
+          const u = iu / (U_STEPS - 1);
+          const wNorm = wNormArr[iu];
+          const rBase = spineR[iu];
+          const yBase = spineY[iu];
+          const nR = spineCos[iu];
+          const nY = -spineSin[iu];
 
-            for (let iv = 0; iv < V_STEPS; iv++) {
-              const v = (iv / (V_STEPS - 1)) * 2 - 1;
-              const cupIn = L.cup * (0.28 + 0.72 * (1 - 0.32 * u)) * (v * v) * w * 0.56;
-              const lipOut = lipBase * (1 - 0.45 * v * v);
+          const lipBase = Math.pow(Math.max(0, (u - 0.60) / 0.40), 2.1) * lb * len * P.lipScale;
+          const uTwist = P.spiralTwist * Math.pow(u, 1.3);
+          const uArc = P.halfArc * (0.28 + 0.72 * wNorm);
+          const uTuck = wNorm * (1 - u * 0.46) * (0.065 + 0.085 * (1 - P.p * 0.32)) * len;
+          const uPoint = Math.pow(u, 3.0) * 0.065 * lb * len;
+          const uWave = 0.022 * Math.pow(u, 2.0) * len;
 
-              const rad = s * sinA + baseR - cosA * cupIn + cosA * lipOut;
-              const h = s * cosA + L.yOff * scaleGrow + sinA * cupIn - sinA * lipOut;
-              const tang = v * w * 0.5;
+          for (let iv = 0; iv < V_STEPS; iv++) {
+            const v = (iv / (V_STEPS - 1)) * 2 - 1;
+            const vv = v * v;
+            const theta = P.phi + v * uArc + uTwist;
 
-              const idx = iu * V_STEPS + iv;
-              pxBuf[idx] = rad * cphi - tang * sphi;
-              pzBuf[idx] = rad * sphi + tang * cphi;
-              pyBuf[idx] = h;
-            }
+            const lipRoll = lipBase * (0.52 + 0.56 * vv);
+            const centerTip = Math.exp(-vv * 4.8) * uPoint;
+            const wave = Math.sin(v * Math.PI * 1.5 + P.wavePhase) * uWave;
+            const offsetOut = lipRoll + centerTip + wave - vv * uTuck;
+
+            const r = Math.max(0.018, rBase + nR * offsetOut);
+            const y = yBase + nY * offsetOut;
+
+            const idx = iu * V_STEPS + iv;
+            pxBuf[idx] = r * Math.cos(theta);
+            pzBuf[idx] = r * Math.sin(theta);
+            pyBuf[idx] = y;
           }
+        }
 
-          for (let iu = 0; iu < U_STEPS; iu++) {
-            const u = iu / (U_STEPS - 1);
-            const iu2 = iu < U_STEPS - 1 ? iu + 1 : iu - 1;
-            const sgnU = iu < U_STEPS - 1 ? 1 : -1;
+        // Растеризація в Z-буфер + розрахунок нормалі
+        const innerFade = 0.86 + 0.14 * P.p;
+        for (let iu = 0; iu < U_STEPS; iu++) {
+          const u = iu / (U_STEPS - 1);
+          const iu2 = iu < U_STEPS - 1 ? iu + 1 : iu - 1;
+          const sgnU = iu < U_STEPS - 1 ? 1 : -1;
 
-            const pocket = 0.04 + 0.96 * Math.pow(u, 1.45);
-            const layerLift = 0.90 + 0.03 * (4 - li);
+          const cupAO = 0.03 + 0.97 * Math.pow(u, 1.55);
+          const lipRim = smoothstep(0.75, 0.99, u) * 0.66;
 
-            for (let iv = 0; iv < V_STEPS; iv++) {
-              const v = (iv / (V_STEPS - 1)) * 2 - 1;
-              const iv2 = iv < V_STEPS - 1 ? iv + 1 : iv - 1;
-              const sgnV = iv < V_STEPS - 1 ? 1 : -1;
+          for (let iv = 0; iv < V_STEPS; iv++) {
+            const v = (iv / (V_STEPS - 1)) * 2 - 1;
+            const iv2 = iv < V_STEPS - 1 ? iv + 1 : iv - 1;
+            const sgnV = iv < V_STEPS - 1 ? 1 : -1;
 
-              const i0 = iu * V_STEPS + iv;
-              const iU = iu2 * V_STEPS + iv;
-              const iV = iu * V_STEPS + iv2;
+            const i0 = iu * V_STEPS + iv;
+            const iU = iu2 * V_STEPS + iv;
+            const iV = iu * V_STEPS + iv2;
 
-              const x = pxBuf[i0], y = pyBuf[i0], z = pzBuf[i0];
-              const dux = (pxBuf[iU] - x) * sgnU;
-              const duy = (pyBuf[iU] - y) * sgnU;
-              const duz = (pzBuf[iU] - z) * sgnU;
-              const dvx = (pxBuf[iV] - x) * sgnV;
-              const dvy = (pyBuf[iV] - y) * sgnV;
-              const dvz = (pzBuf[iV] - z) * sgnV;
+            const x = pxBuf[i0], y = pyBuf[i0], z = pzBuf[i0];
+            const dux = (pxBuf[iU] - x) * sgnU;
+            const duy = (pyBuf[iU] - y) * sgnU;
+            const duz = (pzBuf[iU] - z) * sgnU;
+            const dvx = (pxBuf[iV] - x) * sgnV;
+            const dvy = (pyBuf[iV] - y) * sgnV;
+            const dvz = (pzBuf[iV] - z) * sgnV;
 
-              let nx = duy * dvz - duz * dvy;
-              let ny = duz * dvx - dux * dvz;
-              let nz = dux * dvy - duy * dvx;
-              const nlen = Math.hypot(nx, ny, nz);
-              if (nlen < 1e-6) continue;
-              nx /= nlen; ny /= nlen; nz /= nlen;
+            let nx = duy * dvz - duz * dvy;
+            let ny = duz * dvx - dux * dvz;
+            let nz = dux * dvy - duy * dvx;
+            const nlen = Math.hypot(nx, ny, nz);
+            if (nlen < 1e-6) continue;
+            nx /= nlen; ny /= nlen; nz /= nlen;
 
-              const rx = x * cyaw + z * syaw;
-              const rz = -x * syaw + z * cyaw;
-              const ry = y * cpitch - rz * spitch;
-              const zCam = y * spitch + rz * cpitch;
+            const rx = x * cyaw + z * syaw;
+            const rz = -x * syaw + z * cyaw;
+            const ry = y * cpitch - rz * spitch;
+            const zCam = y * spitch + rz * cpitch;
 
-              const persp = camDist / (camDist - zCam);
-              const gx = Math.round((rx * persp * scalePx + centerX - originX) / cellW);
-              const gy = Math.round((-ry * persp * scalePx + centerY - originY) / cellH);
-              if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) continue;
+            const persp = camDist / (camDist - zCam);
+            const gx = Math.round((rx * persp * scalePx + centerX - originX) / cellW);
+            const gy = Math.round((-ry * persp * scalePx + centerY - originY) / cellH);
+            if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) continue;
 
-              const gIdx = gy * cols + gx;
-              if (zCam <= zBuf[gIdx]) continue;
-              zBuf[gIdx] = zCam;
-              pId[gIdx] = curPetalId;
+            const gIdx = gy * cols + gx;
+            if (zCam <= zBuf[gIdx]) continue;
+            zBuf[gIdx] = zCam;
+            pId[gIdx] = pi;
 
-              let rnx = nx * cyaw + nz * syaw;
-              const rnz = -nx * syaw + nz * cyaw;
-              let rny = ny * cpitch - rnz * spitch;
-              let nzCam = ny * spitch + rnz * cpitch;
-              const frontFacing = nzCam >= 0;
-              if (!frontFacing) { rnx = -rnx; rny = -rny; nzCam = -nzCam; }
+            let rnx = nx * cyaw + nz * syaw;
+            const rnz = -nx * syaw + nz * cyaw;
+            let rny = ny * cpitch - rnz * spitch;
+            let nzCam = ny * spitch + rnz * cpitch;
+            const frontFacing = nzCam >= 0;
+            if (!frontFacing) { rnx = -rnx; rny = -rny; nzCam = -nzCam; }
 
-              const diff = Math.max(0, rnx * LNX + rny * LNY + nzCam * LNZ);
-              const fresnel = Math.pow(1 - Math.abs(nzCam), 2.3);
-              const topEdge = Math.pow(clamp((u - 0.70) / 0.30, 0, 1), 1.8) * (0.45 + 0.55 * (1 - 0.5 * v * v));
-              const sideEdge = Math.pow(clamp((Math.abs(v) - 0.72) / 0.28, 0, 1), 2.0) * (0.25 + 0.75 * u);
+            const diff = Math.max(0, rnx * LNX + rny * LNY + nzCam * LNZ);
+            const fresnel = Math.pow(1 - Math.abs(nzCam), 2.35);
+            const sideEdge = Math.pow(clamp((Math.abs(v) - 0.77) / 0.23, 0, 1), 1.8) * (0.18 + 0.82 * u);
 
-              let shade = (0.04 + 0.62 * diff + 0.22 * fresnel) * pocket * layerLift;
-              shade += topEdge * 0.58 + sideEdge * 0.24;
-              if (!frontFacing) shade *= 0.78;
+            let shade = (0.04 + 0.58 * diff + 0.24 * fresnel) * cupAO * innerFade;
+            shade += lipRim * (0.65 + 0.35 * (1 - 0.45 * v * v)) + sideEdge * 0.28;
+            if (!frontFacing) shade *= 0.84;
 
-              sBuf[gIdx] = shade;
-              uBuf[gIdx] = u;
-              cA[gIdx] = fadeIn;
-              cCh[gIdx] = WORD[(gx + gy * 3) % WORD.length];
-            }
+            sBuf[gIdx] = shade;
+            uBuf[gIdx] = u;
+            fBuf[gIdx] = frontFacing ? 1 : 0;
+            cCh[gIdx] = WORD[(gx + gy * 3) % WORD.length];
           }
         }
       }
 
-      // Золотиста серединка
-      const stFade = clamp((globalBloom - 0.12) / 0.55, 0, 1) * fadeIn;
-      if (stFade > 0.02) {
-        for (let i = 0; i < STAMENS.length; i++) {
-          const st = STAMENS[i];
-          const x = Math.cos(st.ang) * st.r;
-          const z = Math.sin(st.ang) * st.r;
-          const y = st.h + Math.sin(t * 2.2 + i) * 0.008;
+      // Кілька делікатних відблисків глибоко в серці бутона
+      const coreFade = clamp((globalBloom - 0.15) / 0.6, 0, 1) * fadeIn;
+      if (coreFade > 0.02) {
+        for (let i = 0; i < CORE_SPARKS.length; i++) {
+          const sp = CORE_SPARKS[i];
+          const x = Math.cos(sp.ang) * sp.r;
+          const z = Math.sin(sp.ang) * sp.r;
+          const y = sp.y + Math.sin(t * 2.0 + i) * 0.006;
 
           const rx = x * cyaw + z * syaw;
           const rz = -x * syaw + z * cyaw;
@@ -519,24 +580,26 @@
           if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) continue;
 
           const gIdx = gy * cols + gx;
-          if (zCam + 0.09 > zBuf[gIdx]) {
-            zBuf[gIdx] = zCam + 0.09;
+          if (zCam + 0.04 > zBuf[gIdx]) {
+            zBuf[gIdx] = zCam + 0.04;
             pId[gIdx] = 999;
-            const pulse = 0.78 + 0.22 * Math.sin(t * 2.6 + i * 1.1);
-            cR[gIdx] = 255;
-            cG[gIdx] = i % 3 === 0 ? 238 : 196;
-            cB[gIdx] = i % 3 === 0 ? 150 : 72;
-            cA[gIdx] = stFade * pulse;
-            cCh[gIdx] = st.ch;
+            sBuf[gIdx] = 0.72 + 0.28 * Math.sin(t * 2.4 + i * 1.3);
+            cCh[gIdx] = sp.ch;
           }
         }
       }
 
-      // Рендер + екранна тінь у щілинах між сусідніми пелюстками
+      // Рендер: основний шар + шар вибіркового світіння лише для яскравих контурів
       sharpCtx.clearRect(0, 0, W, H);
-      sharpCtx.font = `600 ${fontSize.toFixed(1)}px "SF Mono", "Menlo", "JetBrains Mono", "Consolas", monospace`;
+      bloomSrcCtx.clearRect(0, 0, W, H);
+
+      const fontStr = `600 ${fontSize.toFixed(1)}px "SF Mono", "Menlo", "JetBrains Mono", "Consolas", "Courier New", monospace`;
+      sharpCtx.font = fontStr;
       sharpCtx.textAlign = "center";
       sharpCtx.textBaseline = "middle";
+      bloomSrcCtx.font = fontStr;
+      bloomSrcCtx.textAlign = "center";
+      bloomSrcCtx.textBaseline = "middle";
 
       for (let gy = 0; gy < rows; gy++) {
         const sy = originY + (gy + 0.5) * cellH;
@@ -550,45 +613,71 @@
           const sx = originX + (gx + 0.5) * cellW;
 
           if (myP === 999) {
-            const a = cA[idx];
-            if (a <= 0.02) continue;
-            sharpCtx.fillStyle = `rgba(${cR[idx]},${cG[idx]},${cB[idx]},${a.toFixed(2)})`;
+            const a = coreFade * sBuf[idx];
+            const col = `rgba(255,222,190,${a.toFixed(2)})`;
+            sharpCtx.fillStyle = col;
             sharpCtx.fillText(ch, sx, sy);
+            bloomSrcCtx.fillStyle = col;
+            bloomSrcCtx.fillText(ch, sx, sy);
             continue;
           }
 
           const myZ = zBuf[idx];
           let behind = 0;
-          let front = 0;
+          let frontEdge = 0;
 
-          if (gx > 0 && pId[idx - 1] >= 0 && pId[idx - 1] !== 999 && pId[idx - 1] !== myP) {
-            const dz = zBuf[idx - 1] - myZ;
-            if (dz > 0.02) behind++; else if (dz < -0.02) front++;
+          if (gx > 0) {
+            const np = pId[idx - 1];
+            if (np < 0) frontEdge++;
+            else if (np !== 999 && np !== myP) {
+              const dz = zBuf[idx - 1] - myZ;
+              if (dz > 0.032) behind++; else if (dz < -0.05) frontEdge++;
+            }
           }
-          if (gx < cols - 1 && pId[idx + 1] >= 0 && pId[idx + 1] !== 999 && pId[idx + 1] !== myP) {
-            const dz = zBuf[idx + 1] - myZ;
-            if (dz > 0.02) behind++; else if (dz < -0.02) front++;
+          if (gx < cols - 1) {
+            const np = pId[idx + 1];
+            if (np < 0) frontEdge++;
+            else if (np !== 999 && np !== myP) {
+              const dz = zBuf[idx + 1] - myZ;
+              if (dz > 0.032) behind++; else if (dz < -0.05) frontEdge++;
+            }
           }
-          if (gy > 0 && pId[idx - cols] >= 0 && pId[idx - cols] !== 999 && pId[idx - cols] !== myP) {
-            const dz = zBuf[idx - cols] - myZ;
-            if (dz > 0.02) behind++; else if (dz < -0.02) front++;
+          if (gy > 0) {
+            const np = pId[idx - cols];
+            if (np < 0) frontEdge++;
+            else if (np !== 999 && np !== myP) {
+              const dz = zBuf[idx - cols] - myZ;
+              if (dz > 0.032) behind++; else if (dz < -0.05) frontEdge++;
+            }
           }
-          if (gy < rows - 1 && pId[idx + cols] >= 0 && pId[idx + cols] !== 999 && pId[idx + cols] !== myP) {
-            const dz = zBuf[idx + cols] - myZ;
-            if (dz > 0.02) behind++; else if (dz < -0.02) front++;
+          if (gy < rows - 1) {
+            const np = pId[idx + cols];
+            if (np < 0) frontEdge++;
+            else if (np !== 999 && np !== myP) {
+              const dz = zBuf[idx + cols] - myZ;
+              if (dz > 0.032) behind++; else if (dz < -0.05) frontEdge++;
+            }
           }
 
           let s = sBuf[idx];
-          if (behind > 0) s *= (behind >= 2 ? 0.24 : 0.34);
-          else if (front > 0) s += 0.16 * (0.35 + 0.65 * uBuf[idx]);
-          s = clamp(s, 0, 1.18);
+          if (behind > 0) s *= (behind >= 2 ? 0.14 : 0.22);
+          else if (frontEdge > 0) s += 0.34 * (0.35 + 0.65 * uBuf[idx]);
+          s = clamp(s, 0, 1.25);
 
-          const [r, g, b] = pinkColor(s);
-          const a = clamp(0.18 + 0.82 * Math.pow(s / 0.9, 0.72), 0.14, 1.0) * cA[idx];
-          if (a <= 0.02) continue;
+          const [r, g, b] = roseColor(s);
+          const a = clamp(0.14 + 0.86 * Math.pow(s / 0.85, 0.78), 0.10, 1.0) * fadeIn;
+          if (a <= 0.04) continue;
 
-          sharpCtx.fillStyle = `rgba(${r},${g},${b},${a.toFixed(2)})`;
+          const col = `rgba(${r},${g},${b},${a.toFixed(2)})`;
+          sharpCtx.fillStyle = col;
           sharpCtx.fillText(ch, sx, sy);
+
+          // Тільки яскраві краї пелюсток дають неонове світіння
+          if (s > 0.56) {
+            const ba = clamp((s - 0.56) / 0.55, 0, 1) * fadeIn;
+            bloomSrcCtx.fillStyle = `rgba(${r},${g},${b},${ba.toFixed(2)})`;
+            bloomSrcCtx.fillText(ch, sx, sy);
+          }
         }
       }
 
@@ -596,7 +685,7 @@
       const g2w = glowCanvas2.width, g2h = glowCanvas2.height;
 
       glowCtx1.clearRect(0, 0, g1w, g1h);
-      glowCtx1.drawImage(sharpCanvas, 0, 0, g1w, g1h);
+      glowCtx1.drawImage(bloomSrcCanvas, 0, 0, g1w, g1h);
 
       glowCtx2.clearRect(0, 0, g2w, g2h);
       glowCtx2.drawImage(glowCanvas1, 0, 0, g2w, g2h);
@@ -607,9 +696,9 @@
       ctx.fillRect(0, 0, W, H);
 
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = 0.72;
       ctx.drawImage(glowCanvas1, 0, 0, W, H);
-      ctx.globalAlpha = 0.18;
+      ctx.globalAlpha = 0.54;
       ctx.drawImage(glowCanvas2, 0, 0, W, H);
 
       ctx.globalCompositeOperation = "source-over";
@@ -620,7 +709,7 @@
     const startTime = performance.now();
     function frame(now) {
       const t = (now - startTime) / 1000;
-      renderFlower(t);
+      renderRose(t);
       updateCodePreview(t);
       requestAnimationFrame(frame);
     }
