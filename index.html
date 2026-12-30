@@ -9,7 +9,7 @@
     html, body {
       width: 100%;
       height: 100%;
-      background: #050406;
+      background: #050306;
       overflow: hidden;
       touch-action: none;
     }
@@ -27,14 +27,14 @@
     if (tg) {
       tg.ready();
       tg.expand();
-      if (tg.setBackgroundColor) tg.setBackgroundColor("#050406");
+      if (tg.setBackgroundColor) tg.setBackgroundColor("#050306");
     }
 
     const canvas = document.getElementById("c");
     const ctx = canvas.getContext("2d");
 
     const WORD = "для тебе•";
-    let w = 0, h = 0, dpr = 1, radius = 120;
+    let w = 0, h = 0, dpr = 1;
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -43,73 +43,64 @@
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      radius = Math.min(w, h) * 0.42;
     }
 
     window.addEventListener("resize", resize);
     resize();
 
-    function flowerMask(nx, ny, t) {
-      const r = Math.hypot(nx, ny);
-      if (r > 1.0) return -1;
-      const angle = Math.atan2(ny, nx);
-      const petals =
-        0.66 +
-        0.22 * Math.cos(6 * angle + Math.sin(t * 0.5) * 0.2) +
-        0.10 * Math.cos(12 * angle - t * 0.25);
-      return r <= petals ? r / petals : -1;
+    // Параметрична троянда (роза Родонео + спіраль пелюсток)
+    function roseValue(x, y, t) {
+      const r = Math.hypot(x, y);
+      const a = Math.atan2(y, x);
+      const k = 5;
+      const petal = Math.abs(Math.cos(k * 0.5 * a + t * 0.25));
+      const inner = 0.28 + 0.72 * Math.pow(petal, 0.65);
+      const spiral = 0.85 + 0.15 * Math.cos(r * 9.0 - a * 3.0 - t * 1.1);
+      const outer = 1.05 - 0.35 * Math.pow(r, 2.2);
+      return (inner * spiral * outer) - r * 0.72;
     }
 
-    function draw(time) {
-      const t = time * 0.001;
+    function draw(now) {
+      const t = now * 0.001;
       const cx = w * 0.5;
-      const cy = h * 0.47;
+      const cy = h * 0.48;
+      const size = Math.min(w, h) * 0.46;
 
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = "#050406";
+      ctx.fillStyle = "#050306";
       ctx.fillRect(0, 0, w, h);
 
-      const stepY = 15;
-      const stepX = 8;
-      ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textBaseline = "middle";
+      const stepX = 7.5;
+      const stepY = 12;
+      ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
 
-      const pulse = 1 + 0.025 * Math.sin(t * 1.8);
-      const R = radius * pulse;
-
-      const rows = Math.ceil(R / stepY);
-      const cols = Math.ceil(R / stepX);
-
-      ctx.shadowColor = "rgba(255, 75, 170, 0.55)";
-      ctx.shadowBlur = 8;
+      const cols = Math.ceil(size / stepX);
+      const rows = Math.ceil(size / stepY);
 
       for (let iy = -rows; iy <= rows; iy++) {
-        const y = cy + iy * stepY;
-        const ny = (y - cy) / R;
-        const rowOffset = Math.abs(iy) % 2 === 0 ? 0 : Math.floor(WORD.length / 2);
+        const py = cy + iy * stepY;
+        const ny = (py - cy) / size;
 
         for (let ix = -cols; ix <= cols; ix++) {
-          const x = cx + ix * stepX;
-          const nx = (x - cx) / R;
+          const px = cx + ix * stepX;
+          const nx = (px - cx) / size;
 
-          const depth = flowerMask(nx, ny, t);
-          if (depth < 0) continue;
+          const v = roseValue(nx, ny, t);
+          if (v <= 0.04) continue;
 
-          const ch = WORD[(Math.abs(ix) + rowOffset) % WORD.length];
-          if (ch === " ") continue;
+          const shade = Math.min(1, v * 1.45);
+          const ch = WORD[Math.abs(ix * 2 + iy * 3) % WORD.length];
 
-          const shade = 0.35 + 0.65 * Math.pow(depth, 0.85);
-          const rCol = Math.round(110 + 145 * shade);
-          const gCol = Math.round(18 + 95 * shade * shade);
-          const bCol = Math.round(75 + 140 * shade);
+          const r = Math.round(70 + 185 * Math.pow(shade, 0.8));
+          const g = Math.round(10 + 115 * Math.pow(shade, 2.4));
+          const b = Math.round(45 + 165 * Math.pow(shade, 1.3));
 
-          ctx.fillStyle = `rgb(${rCol}, ${gCol}, ${bCol})`;
-          ctx.fillText(ch, x, y);
+          ctx.fillStyle = `rgba(${r},${g},${b},${(0.25 + 0.75 * shade).toFixed(3)})`;
+          ctx.fillText(ch, px, py);
         }
       }
 
-      ctx.shadowBlur = 0;
       requestAnimationFrame(draw);
     }
 
