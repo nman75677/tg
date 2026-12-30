@@ -1,57 +1,106 @@
 <!doctype html>
-<html lang="uk">
+<html lang="ru">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Для тебя</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #050507; overflow: hidden; }
-    canvas { display: block; width: 100%; height: 100%; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #050406;
+      overflow: hidden;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
   </style>
 </head>
 <body>
   <canvas id="c"></canvas>
   <script>
-    const canvas = document.getElementById('c');
-    const ctx = canvas.getContext('2d');
-    const phrase = 'для тебе ';
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.setBackgroundColor) tg.setBackgroundColor("#050406");
+    }
+
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    // Слой свечения (аналог glow(radius=5, strength=0.55))
+    const glowCanvas = document.createElement("canvas");
+    const glowCtx = glowCanvas.getContext("2d");
+
+    const WORD = "для тебя•";
+    const LAYERS = 7; // слои лепестков от центра к краю
+
+    let w = 0, h = 0, dpr = 1, scale = 1;
 
     function resize() {
-      canvas.width = innerWidth * devicePixelRatio;
-      canvas.height = innerHeight * devicePixelRatio;
-      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      glowCanvas.width = Math.floor(w * 0.5);
+      glowCanvas.height = Math.floor(h * 0.5);
+      scale = Math.min(w, h) * 0.42;
     }
-    addEventListener('resize', resize);
+
+    window.addEventListener("resize", resize);
     resize();
 
-    function draw(t) {
-      ctx.fillStyle = 'rgba(5, 5, 7, 0.28)';
-      ctx.fillRect(0, 0, innerWidth, innerHeight);
-
-      const cx = innerWidth / 2;
-      const cy = innerHeight * 0.42;
-      const time = t * 0.0012;
-
-      ctx.font = '600 11px monospace';
-      ctx.textAlign = 'center';
-
-      const total = 420;
-      for (let i = 0; i < total; i++) {
-        const k = i / total;
-        const angle = i * 2.39996 + time * 0.6;
-        const radius = Math.sqrt(k) * Math.min(innerWidth, innerHeight) * 0.34;
-        const petal = 1 + 0.25 * Math.sin(angle * 5 + time * 2);
-        const x = cx + Math.cos(angle) * radius * petal;
-        const y = cy + Math.sin(angle) * radius * petal * 0.85 - (1 - k) * 35;
-
-        const alpha = 0.25 + 0.75 * k;
-        const light = 45 + 30 * Math.sin(k * 6 - time * 3);
-        ctx.fillStyle = `hsla(330, 95%, ${light}%, ${alpha})`;
-        const ch = phrase[i % phrase.length];
-        ctx.fillText(ch, x, y);
-      }
-      requestAnimationFrame(draw);
+    // Маска бутона/розы: многолепестковая форма без острых лучей звезды
+    function insideRose(x, y, t) {
+      const r = Math.hypot(x, y);
+      if (r > 1.06) return false;
+      const angle = Math.atan2(y, x);
+      const petal =
+        0.72 +
+        0.18 * Math.cos(6 * angle + t * 0.35) +
+        0.10 * Math.sin(4 * angle - t * 0.25) +
+        0.05 * Math.cos(9 * angle);
+      const spiral = 0.88 + 0.12 * Math.sin(r * 7.5 - angle * 3 - t * 1.4);
+      return r <= petal * spiral;
     }
-    requestAnimationFrame(draw);
-  </script>
-</body>
-</html>
+
+    function draw(time) {
+      const t = time * 0.001;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#050406";
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+
+      const stepX = 24;
+      const stepY = 13;
+      ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textBaseline = "middle";
+
+      const cols = Math.ceil((scale * 2.2) / stepX);
+      const rows = Math.ceil((scale * 2.2) / stepY);
+
+      for (let iy = -rows; iy <= rows; iy++) {
+        const py = cy + iy * stepY;
+        const ny = (py - cy) / scale;
+        const rowShift = (Math.abs(iy) % 2) * (stepX * 0.5);
+
+        for (let ix = -cols; ix <= cols; ix++) {
+          const px = cx + ix * stepX + rowShift;
+          const nx = (px - cx) / scale;
+
+          // Лёгкое «дыхание» лепестков
+          const pulse = 1 + 0.04 * Math.sin(t * 1.8 - Math.hypot(nx, ny) * 3.5);
+          if (!insideRose(nx / pulse, ny / pulse, t * 0.25)) continue;
+
+          const dist = Math.min(1, Math.hypot(nx, ny));
+          const layer = Math.min(LAYERS - 1, Math.floor(dist * LAYERS));
+          const shade = 0.32 + 0.6
