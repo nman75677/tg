@@ -9,7 +9,7 @@
     html, body {
       width: 100%;
       height: 100%;
-      background: #040305;
+      background: #050406;
       overflow: hidden;
       touch-action: none;
     }
@@ -27,19 +27,14 @@
     if (tg) {
       tg.ready();
       tg.expand();
-      if (tg.setBackgroundColor) tg.setBackgroundColor("#040305");
+      if (tg.setBackgroundColor) tg.setBackgroundColor("#050406");
     }
 
     const canvas = document.getElementById("c");
     const ctx = canvas.getContext("2d");
 
-    const bloomCanvas = document.createElement("canvas");
-    const bloomCtx = bloomCanvas.getContext("2d");
-
-    // Без пробілів у середині — щоб рядок читався як суцільна стрічка на пелюстках
-    const WORD = "длятебе•";
-
-    let w = 0, h = 0, dpr = 1;
+    const WORD = "для тебе•";
+    let w = 0, h = 0, dpr = 1, radius = 120;
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -48,125 +43,73 @@
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      bloomCanvas.width = Math.max(1, Math.floor(w * 0.35));
-      bloomCanvas.height = Math.max(1, Math.floor(h * 0.35));
+      radius = Math.min(w, h) * 0.42;
     }
 
     window.addEventListener("resize", resize);
     resize();
 
-    // Параметричні 3D-пелюстки троянди (центр, радіуси, нахил, глибина)
-    const PETALS = [
-      // Внутрішній бутон
-      { cx: 0.00, cy: -0.14, rx: 0.24, ry: 0.22, rot: -0.25, z0: 0.85, curve: 0.45 },
-      { cx: 0.14, cy: -0.06, rx: 0.25, ry: 0.21, rot: 0.55,  z0: 0.78, curve: 0.50 },
-      { cx: -0.15, cy: -0.05, rx: 0.25, ry: 0.21, rot: -0.75, z0: 0.76, curve: 0.50 },
-      // Середній вінок
-      { cx: 0.00, cy: 0.06,  rx: 0.42, ry: 0.26, rot: 0.05,  z0: 0.64, curve: 0.65 },
-      { cx: 0.30, cy: -0.18, rx: 0.34, ry: 0.24, rot: 0.85,  z0: 0.58, curve: 0.55 },
-      { cx: -0.31, cy: -0.17, rx: 0.34, ry: 0.24, rot: -0.95, z0: 0.56, curve: 0.55 },
-      { cx: 0.34, cy: 0.16,  rx: 0.36, ry: 0.23, rot: -0.65, z0: 0.50, curve: 0.60 },
-      { cx: -0.35, cy: 0.17,  rx: 0.36, ry: 0.23, rot: 0.62,  z0: 0.48, curve: 0.60 },
-      // Зовнішні пелюстки (створюють об'ємний силует, як на відео)
-      { cx: 0.00, cy: -0.44, rx: 0.36, ry: 0.22, rot: 0.0,   z0: 0.42, curve: 0.55 },
-      { cx: 0.48, cy: -0.38, rx: 0.33, ry: 0.22, rot: 1.05,  z0: 0.34, curve: 0.50 },
-      { cx: -0.49, cy: -0.36, rx: 0.33, ry: 0.22, rot: -1.10, z0: 0.32, curve: 0.50 },
-      { cx: 0.00, cy: 0.38,  rx: 0.48, ry: 0.24, rot: 0.0,   z0: 0.30, curve: 0.72 },
-      { cx: 0.52, cy: 0.02,  rx: 0.30, ry: 0.34, rot: 0.22,  z0: 0.24, curve: 0.55 },
-      { cx: -0.53, cy: 0.03,  rx: 0.30, ry: 0.34, rot: -0.24, z0: 0.22, curve: 0.55 }
-    ];
-
-    function shadeColor(depth, rim) {
-      // Темна база в глибині пелюстки -> насичений рожевий на гребені -> світлий акцент на краю
-      const k = Math.max(0, Math.min(1, depth * 0.7 + rim * 0.55));
-      const r = Math.round(28 + 227 * Math.pow(k, 0.85));
-      const g = Math.round(6 + 118 * Math.pow(k, 2.2));
-      const b = Math.round(24 + 176 * Math.pow(k, 1.35));
-      const a = 0.28 + 0.72 * Math.pow(k, 0.65);
-      return `rgba(${r},${g},${b},${a.toFixed(3)})`;
+    function flowerMask(nx, ny, t) {
+      const r = Math.hypot(nx, ny);
+      if (r > 1.0) return -1;
+      const angle = Math.atan2(ny, nx);
+      const petals =
+        0.66 +
+        0.22 * Math.cos(6 * angle + Math.sin(t * 0.5) * 0.2) +
+        0.10 * Math.cos(12 * angle - t * 0.25);
+      return r <= petals ? r / petals : -1;
     }
 
-    function draw(now) {
-      const t = now * 0.001;
-      const scale = Math.min(w, h) * 0.62;
+    function draw(time) {
+      const t = time * 0.001;
       const cx = w * 0.5;
       const cy = h * 0.47;
 
-      const cellW = 7.5;
-      const cellH = 12.5;
-      const cols = Math.ceil((scale * 1.65) / cellW);
-      const rows = Math.ceil((scale * 1.45) / cellH);
-
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = "#040305";
+      ctx.fillStyle = "#050406";
       ctx.fillRect(0, 0, w, h);
 
-      ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
+      const stepY = 15;
+      const stepX = 8;
+      ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
 
-      const breath = 1 + 0.025 * Math.sin(t * 1.6);
+      const pulse = 1 + 0.025 * Math.sin(t * 1.8);
+      const R = radius * pulse;
+
+      const rows = Math.ceil(R / stepY);
+      const cols = Math.ceil(R / stepX);
+
+      ctx.shadowColor = "rgba(255, 75, 170, 0.55)";
+      ctx.shadowBlur = 8;
 
       for (let iy = -rows; iy <= rows; iy++) {
-        const py = cy + iy * cellH;
-        const ny = (py - cy) / (scale * breath);
+        const y = cy + iy * stepY;
+        const ny = (y - cy) / R;
+        const rowOffset = Math.abs(iy) % 2 === 0 ? 0 : Math.floor(WORD.length / 2);
 
         for (let ix = -cols; ix <= cols; ix++) {
-          const px = cx + ix * cellW;
-          const nx = (px - cx) / (scale * breath);
+          const x = cx + ix * stepX;
+          const nx = (x - cx) / R;
 
-          let bestDepth = -1;
-          let bestRim = 0;
+          const depth = flowerMask(nx, ny, t);
+          if (depth < 0) continue;
 
-          for (let i = 0; i < PETALS.length; i++) {
-            const p = PETALS[i];
-            // Легке «дихання» кожної пелюстки по фазі
-            const phase = 1 + 0.035 * Math.sin(t * 1.4 + i * 0.7);
-            const dx = (nx - p.cx) * phase;
-            const dy = (ny - p.cy) * phase;
+          const ch = WORD[(Math.abs(ix) + rowOffset) % WORD.length];
+          if (ch === " ") continue;
 
-            const cosR = Math.cos(-p.rot);
-            const sinR = Math.sin(-p.rot);
-            const u = (dx * cosR - dy * sinR) / p.rx;
-            const v = (dx * sinR + dy * cosR) / p.ry;
+          const shade = 0.35 + 0.65 * Math.pow(depth, 0.85);
+          const rCol = Math.round(110 + 145 * shade);
+          const gCol = Math.round(18 + 95 * shade * shade);
+          const bCol = Math.round(75 + 140 * shade);
 
-            const d2 = u * u + v * v;
-            if (d2 > 1.0) continue;
-
-            // Чашоподібна глибина: край яскравіший, середина з легким прогином
-            const radial = Math.sqrt(d2);
-            const rim = Math.pow(radial, 1.8);
-            const depth = p.z0 + (1 - radial) * 0.16 * p.curve + 0.05 * Math.sin(t * 2.2 - radial * 4);
-
-            if (depth > bestDepth) {
-              bestDepth = depth;
-              bestRim = rim;
-            }
-          }
-
-          if (bestDepth < 0) continue;
-
-          // Потік символів з легким зсувом (як у bloom.py)
-          const charIdx = Math.abs((ix + iy * 3 + Math.floor(t * 2.2)) % WORD.length);
-          const ch = WORD[charIdx];
-
-          ctx.fillStyle = shadeColor(bestDepth, bestRim);
-          ctx.fillText(ch, px, py);
+          ctx.fillStyle = `rgb(${rCol}, ${gCol}, ${bCol})`;
+          ctx.fillText(ch, x, y);
         }
       }
 
-      // М'який bloom поверх основного canvas (безпечний для WebKit/iOS)
-      bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
-      bloomCtx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
-
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      ctx.filter = "blur(9px)";
-      ctx.globalAlpha = 0.42;
-      ctx.drawImage(bloomCanvas, 0, 0, w, h);
-      ctx.restore();
-
+      ctx.shadowBlur = 0;
       requestAnimationFrame(draw);
     }
 
