@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #050507; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const phrase = 'для тебе ';
+
+    function resize() {
+      canvas.width = innerWidth * devicePixelRatio;
+      canvas.height = innerHeight * devicePixelRatio;
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+    addEventListener('resize', resize);
+    resize();
+
+    function draw(t) {
+      ctx.fillStyle = 'rgba(5, 5, 7, 0.28)';
+      ctx.fillRect(0, 0, innerWidth, innerHeight);
+
+      const cx = innerWidth / 2;
+      const cy = innerHeight * 0.42;
+      const time = t * 0.0012;
+
+      ctx.font = '600 11px monospace';
+      ctx.textAlign = 'center';
+
+      const total = 420;
+      for (let i = 0; i < total; i++) {
+        const k = i / total;
+        const angle = i * 2.39996 + time * 0.6;
+        const radius = Math.sqrt(k) * Math.min(innerWidth, innerHeight) * 0.34;
+        const petal = 1 + 0.25 * Math.sin(angle * 5 + time * 2);
+        const x = cx + Math.cos(angle) * radius * petal;
+        const y = cy + Math.sin(angle) * radius * petal * 0.85 - (1 - k) * 35;
+
+        const alpha = 0.25 + 0.75 * k;
+        const light = 45 + 30 * Math.sin(k * 6 - time * 3);
+        ctx.fillStyle = `hsla(330, 95%, ${light}%, ${alpha})`;
+        const ch = phrase[i % phrase.length];
+        ctx.fillText(ch, x, y);
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
