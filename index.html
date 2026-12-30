@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="uk">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Для тебя</title>
+  <title>Для тебе</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -33,13 +33,7 @@
     const canvas = document.getElementById("c");
     const ctx = canvas.getContext("2d");
 
-    // Слой свечения (аналог glow(radius=5, strength=0.55))
-    const glowCanvas = document.createElement("canvas");
-    const glowCtx = glowCanvas.getContext("2d");
-
-    const WORD = "для тебя•";
-    const LAYERS = 7; // слои лепестков от центра к краю
-
+    const WORD = "для тебе•";
     let w = 0, h = 0, dpr = 1, scale = 1;
 
     function resize() {
@@ -48,18 +42,16 @@
       h = window.innerHeight;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
-      glowCanvas.width = Math.floor(w * 0.5);
-      glowCanvas.height = Math.floor(h * 0.5);
-      scale = Math.min(w, h) * 0.42;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      scale = Math.min(w, h) * 0.44;
     }
 
     window.addEventListener("resize", resize);
     resize();
 
-    // Маска бутона/розы: многолепестковая форма без острых лучей звезды
     function insideRose(x, y, t) {
       const r = Math.hypot(x, y);
-      if (r > 1.06) return false;
+      if (r > 1.05) return false;
       const angle = Math.atan2(y, x);
       const petal =
         0.72 +
@@ -72,21 +64,21 @@
 
     function draw(time) {
       const t = time * 0.001;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#050406";
-      ctx.fillRect(0, 0, w, h);
-
       const cx = w * 0.5;
       const cy = h * 0.5;
 
-      const stepX = 24;
-      const stepY = 13;
+      ctx.fillStyle = "rgba(5, 4, 6, 0.45)";
+      ctx.fillRect(0, 0, w, h);
+
+      const stepX = 34;
+      const stepY = 14;
       ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(255, 70, 165, 0.65)";
+      ctx.shadowBlur = 8;
 
-      const cols = Math.ceil((scale * 2.2) / stepX);
-      const rows = Math.ceil((scale * 2.2) / stepY);
+      const cols = Math.ceil((scale * 1.2) / stepX);
+      const rows = Math.ceil((scale * 1.2) / stepY);
 
       for (let iy = -rows; iy <= rows; iy++) {
         const py = cy + iy * stepY;
@@ -97,10 +89,29 @@
           const px = cx + ix * stepX + rowShift;
           const nx = (px - cx) / scale;
 
-          // Лёгкое «дыхание» лепестков
           const pulse = 1 + 0.04 * Math.sin(t * 1.8 - Math.hypot(nx, ny) * 3.5);
           if (!insideRose(nx / pulse, ny / pulse, t * 0.25)) continue;
 
           const dist = Math.min(1, Math.hypot(nx, ny));
-          const layer = Math.min(LAYERS - 1, Math.floor(dist * LAYERS));
-          const shade = 0.32 + 0.6
+          const shade = 0.35 + 0.65 * Math.pow(dist, 0.72);
+
+          const rCol = Math.round(145 + 110 * shade);
+          const gCol = Math.round(28 + 90 * Math.pow(shade, 1.5));
+          const bCol = Math.round(95 + 115 * Math.pow(shade, 1.2));
+
+          const idx = Math.abs((ix * 3 + iy * 5 + Math.floor(t * 5)) % WORD.length);
+          const text = (WORD + WORD).slice(idx, idx + 8);
+
+          ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, 0.9)`;
+          ctx.fillText(text, px - stepX * 0.5, py);
+        }
+      }
+
+      ctx.shadowBlur = 0;
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
