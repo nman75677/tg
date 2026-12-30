@@ -5,15 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>bloom — Троянда кодом</title>
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
     html, body {
       margin: 0;
       width: 100%;
       height: 100%;
-      background: #050205;
-      color: #f6d5e8;
+      background: #040105;
+      color: #ffd8ee;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       overflow: hidden;
     }
@@ -24,52 +22,47 @@
     }
     .hud {
       position: fixed;
-      left: 16px;
-      bottom: 16px;
+      left: 14px;
+      bottom: 14px;
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
       padding: 8px 12px;
       border-radius: 12px;
-      background: rgba(18, 7, 15, 0.72);
-      border: 1px solid rgba(255, 110, 185, 0.28);
+      background: rgba(16, 5, 13, 0.78);
+      border: 1px solid rgba(255, 95, 180, 0.35);
       backdrop-filter: blur(8px);
       z-index: 10;
     }
     .hud input[type="text"] {
-      width: 150px;
+      width: 140px;
       padding: 5px 8px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 110, 185, 0.35);
-      background: rgba(5, 2, 5, 0.85);
-      color: #ffd9ee;
+      border: 1px solid rgba(255, 95, 180, 0.4);
+      background: rgba(5, 2, 5, 0.9);
+      color: #ffe2f3;
       font: inherit;
       font-size: 13px;
       outline: none;
     }
     .hud input[type="range"] {
       width: 90px;
-      accent-color: #ff4da6;
+      accent-color: #ff3ea5;
       cursor: pointer;
     }
     .hud button {
       padding: 5px 10px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 110, 185, 0.4);
-      background: rgba(255, 77, 166, 0.18);
-      color: #ffe3f2;
+      border: 1px solid rgba(255, 95, 180, 0.45);
+      background: rgba(255, 62, 165, 0.22);
+      color: #fff0f8;
       font: inherit;
       font-size: 12px;
       cursor: pointer;
     }
-    .hud button:hover {
-      background: rgba(255, 77, 166, 0.32);
-    }
-    .label {
-      font-size: 12px;
-      opacity: 0.85;
-    }
+    .hud button:hover { background: rgba(255, 62, 165, 0.38); }
+    .label { font-size: 12px; opacity: 0.9; }
   </style>
 </head>
 <body>
@@ -86,17 +79,19 @@
   <script>
     const canvas = document.getElementById("c");
     const ctx = canvas.getContext("2d");
+
+    // Окремий буфер для м'якого неонового світіння (працює стабільно на мобільних і ПК)
+    const glowCanvas = document.createElement("canvas");
+    const glowCtx = glowCanvas.getContext("2d");
+
     const wordInput = document.getElementById("wordInput");
     const hueInput = document.getElementById("hueInput");
     const toggleBtn = document.getElementById("toggleBtn");
 
-    const STEP_X = 11;
-    const STEP_Y = 13;
+    const STEP_X = 9;
+    const STEP_Y = 11;
 
-    let W = 0;
-    let H = 0;
-    let cols = 0;
-    let rows = 0;
+    let W = 0, H = 0, cols = 0, rows = 0;
     let zbuf = new Float32Array(0);
     let time = 0;
     let paused = false;
@@ -110,95 +105,141 @@
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth;
       H = window.innerHeight;
+
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      glowCanvas.width = Math.max(1, Math.floor(W / 4));
+      glowCanvas.height = Math.max(1, Math.floor(H / 4));
 
       cols = Math.max(1, Math.floor(W / STEP_X));
       rows = Math.max(1, Math.floor(H / STEP_Y));
       zbuf = new Float32Array(cols * rows);
     }
 
-    function roseSurface(u, v, t) {
-      const petals = 6;
-      const modV = ((petals * v) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-      const r = 1.0 - 0.5 * Math.pow(1.25 * Math.pow(1 - modV / Math.PI, 2) - 0.25, 2);
-      const x0 = r * Math.sin(u);
-      const y0 = -1.1 * Math.pow(u, 2) * Math.pow(1 - u, 6) * Math.sin(v);
-      const z0 = r * Math.cos(u);
+    // Генерація 3D-точок троянди через концентричні шари пелюсток (розоподібна поверхня)
+    function buildRosePoints(t, hue) {
+      const pts = [];
+      const layers = 9;         // кількість кіл пелюсток від серцевини до краю
+      const uSteps = 22;
+      const vSteps = 96;
 
-      const angle = v + t * 0.45;
-      const bloom = 0.55 + 0.45 * u;
-      const x = bloom * (x0 * Math.cos(angle) - z0 * Math.sin(angle));
-      const z = bloom * (x0 * Math.sin(angle) + z0 * Math.cos(angle));
-      const y = (u * 1.4 - 0.55) + y0 * 1.6;
+      const rotY = Math.sin(t * 0.55) * 0.45 + t * 0.25;
+      const tiltX = -0.68;
+      const cosRy = Math.cos(rotY), sinRy = Math.sin(rotY);
+      const cosTx = Math.cos(tiltX), sinTx = Math.sin(tiltX);
 
-      const tilt = 0.55;
-      const yt = y * Math.cos(tilt) - z * Math.sin(tilt);
-      const zt = y * Math.sin(tilt) + z * Math.cos(tilt);
+      for (let layer = 0; layer < layers; layer++) {
+        const lf = layer / (layers - 1); // 0 = центр, 1 = зовнішні пелюстки
+        const petals = 3 + Math.floor(lf * 4);
+        const radiusBase = 0.14 + lf * 0.86;
+        const cupHeight = -0.45 + Math.pow(lf, 1.15) * 0.95;
 
-      return { x, y: yt, z: zt, shade: u };
-    }
+        for (let i = 0; i < uSteps; i++) {
+          const u = i / (uSteps - 1);
+          for (let j = 0; j < vSteps; j++) {
+            const v = (j / vSteps) * Math.PI * 2;
 
-    function render() {
-      if (!paused) {
-        time += 0.025;
-      }
+            // Хвилястий край пелюстки і загин назовні
+            const petalWave = Math.cos(petals * v + layer * 1.15);
+            const curl = Math.pow(u, 1.6) * (0.16 + 0.18 * lf);
+            const r = radiusBase * (0.62 + 0.38 * u) + petalWave * 0.12 * lf * u;
 
-      zbuf.fill(-Infinity);
-      ctx.fillStyle = "#050205";
-      ctx.fillRect(0, 0, W, H);
+            let x = r * Math.cos(v);
+            let z = r * Math.sin(v);
+            let y = cupHeight + (u - 0.5) * 0.36 - curl * (0.5 + 0.5 * petalWave);
 
-      const word = (wordInput.value || "для тебя•");
-      const hue = Number(hueInput.value) || 332;
-      const scale = Math.min(W, H) * 0.34;
-      const cx = cols / 2;
-      const cy = rows / 2 + 1;
+            // Невелике «дихання»
+            const pulse = 1 + 0.03 * Math.sin(t * 2.1 - lf * 1.4);
+            x *= pulse;
+            z *= pulse;
 
-      const points = [];
-      const uSteps = 46;
-      const vSteps = 140;
+            // Обертання навколо Y
+            const x1 = x * cosRy + z * sinRy;
+            const z1 = -x * sinRy + z * cosRy;
 
-      for (let i = 0; i <= uSteps; i++) {
-        const u = i / uSteps;
-        for (let j = 0; j < vSteps; j++) {
-          const v = (j / vSteps) * Math.PI * 2;
-          const wave = 0.16 * Math.sin(v * 5 + u * 6) * u;
-          const p = roseSurface(u, v + wave, time);
+            // Нахил камери (вигляд трохи зверху, як на референсі)
+            const y2 = y * cosTx - z1 * sinTx;
+            const z2 = y * sinTx + z1 * cosTx;
 
-          const pulse = 1 + 0.04 * Math.sin(time * 2.2);
-          const sx = Math.floor(cx + (p.x * pulse * scale) / STEP_X);
-          const sy = Math.floor(cy - (p.y * pulse * scale) / STEP_Y);
+            // Нормалізована яскравість: глибина + внутрішнє затінення пелюсток
+            const crevice = 0.55 + 0.45 * Math.max(0, petalWave);
+            const shade = Math.max(0, Math.min(1, (z2 + 1.1) / 2.2)) * (0.55 + 0.45 * lf) * crevice;
 
-          if (sx >= 0 && sx < cols && sy >= 0 && sy < rows) {
-            const idx = sy * cols + sx;
-            if (p.z > zbuf[idx]) {
-              zbuf[idx] = p.z;
-              points.push({ sx, sy, z: p.z, u: p.shade });
-            }
+            pts.push({ x: x1, y: y2, z: z2, shade, hue });
           }
         }
       }
+      return pts;
+    }
 
-      ctx.font = `600 ${STEP_Y - 1}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.shadowBlur = 10;
-      ctx.shadowColor = `hsla(${hue}, 100%, 55%, 0.65)`;
+    function render() {
+      if (!paused) time += 0.025;
 
-      for (let k = 0; k < points.length; k++) {
-        const { sx, sy, z, u } = points[k];
-        if (zbuf[sy * cols + sx] !== z) continue;
+      zbuf.fill(-Infinity);
+      ctx.fillStyle = "#040105";
+      ctx.fillRect(0, 0, W, H);
 
-        const ch = word[(sx + sy * 3) % word.length];
-        const depthNorm = Math.max(0, Math.min(1, (z + 1.2) / 2.4));
-        const light = 26 + depthNorm * 44 + u * 18;
+      const word = wordInput.value || "для тебя•";
+      const hue = Number(hueInput.value) || 332;
+      const scale = Math.min(W, H) * 0.42;
+      const cx = cols / 2;
+      const cy = rows / 2 + 0.5;
 
-        ctx.fillStyle = `hsla(${hue}, 92%, ${light}%, 0.96)`;
-        ctx.fillText(ch, sx * STEP_X + STEP_X / 2, sy * STEP_Y + STEP_Y / 2);
+      const rawPts = buildRosePoints(time, hue);
+      const visible = [];
+
+      for (let i = 0; i < rawPts.length; i++) {
+        const p = rawPts[i];
+        const sx = Math.floor(cx + (p.x * scale) / STEP_X);
+        const sy = Math.floor(cy + (p.y * scale) / STEP_Y);
+        if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
+
+        const idx = sy * cols + sx;
+        if (p.z > zbuf[idx]) {
+          zbuf[idx] = p.z;
+          visible.push({ sx, sy, z: p.z, shade: p.shade });
+        }
       }
 
-      ctx.shadowBlur = 0;
+      // 1. Малюємо яскравий текстовий шар
+      ctx.font = `700 ${STEP_Y}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      glowCtx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
+      glowCtx.fillStyle = "#000";
+      glowCtx.fillRect(0, 0, glowCanvas.width, glowCanvas.height);
+
+      for (let i = 0; i < visible.length; i++) {
+        const { sx, sy, z, shade } = visible[i];
+        if (zbuf[sy * cols + sx] !== z) continue;
+
+        const ch = word[(sx + sy * 2) % word.length];
+        const px = sx * STEP_X + STEP_X / 2;
+        const py = sy * STEP_Y + STEP_Y / 2;
+
+        const lightness = Math.min(92, 42 + shade * 48);
+        const sat = 96;
+        const color = `hsl(${hue}, ${sat}%, ${lightness}%)`;
+
+        ctx.fillStyle = color;
+        ctx.fillText(ch, px, py);
+
+        // Точки для bloom-світіння
+        glowCtx.fillStyle = `hsla(${hue}, 100%, 62%, ${0.35 + shade * 0.55})`;
+        glowCtx.fillRect(px / 4 - 2, py / 4 - 2, 5, 5);
+      }
+
+      // 2. Накладаємо розмите неонове світіння поверх тексту
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.filter = "blur(10px)";
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(glowCanvas, 0, 0, W, H);
+      ctx.restore();
+
       requestAnimationFrame(render);
     }
 
