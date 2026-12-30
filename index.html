@@ -1,110 +1,210 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="uk">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Для тебе</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bloom — Троянда кодом</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+    }
     html, body {
+      margin: 0;
       width: 100%;
       height: 100%;
-      background: #050306;
+      background: #050205;
+      color: #f6d5e8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       overflow: hidden;
-      touch-action: none;
     }
     canvas {
       display: block;
-      width: 100%;
-      height: 100%;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: rgba(18, 7, 15, 0.72);
+      border: 1px solid rgba(255, 110, 185, 0.28);
+      backdrop-filter: blur(8px);
+      z-index: 10;
+    }
+    .hud input[type="text"] {
+      width: 150px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 110, 185, 0.35);
+      background: rgba(5, 2, 5, 0.85);
+      color: #ffd9ee;
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    .hud input[type="range"] {
+      width: 90px;
+      accent-color: #ff4da6;
+      cursor: pointer;
+    }
+    .hud button {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 110, 185, 0.4);
+      background: rgba(255, 77, 166, 0.18);
+      color: #ffe3f2;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .hud button:hover {
+      background: rgba(255, 77, 166, 0.32);
+    }
+    .label {
+      font-size: 12px;
+      opacity: 0.85;
     }
   </style>
 </head>
 <body>
   <canvas id="c"></canvas>
-  <script>
-    const tg = window.Telegram && window.Telegram.WebApp;
-    if (tg) {
-      tg.ready();
-      tg.expand();
-      if (tg.setBackgroundColor) tg.setBackgroundColor("#050306");
-    }
 
+  <div class="hud">
+    <span class="label">текст:</span>
+    <input id="wordInput" type="text" value="для тебя•" maxlength="32" />
+    <span class="label">колір:</span>
+    <input id="hueInput" type="range" min="0" max="360" value="332" />
+    <button id="toggleBtn" type="button">Пауза</button>
+  </div>
+
+  <script>
     const canvas = document.getElementById("c");
     const ctx = canvas.getContext("2d");
+    const wordInput = document.getElementById("wordInput");
+    const hueInput = document.getElementById("hueInput");
+    const toggleBtn = document.getElementById("toggleBtn");
 
-    const WORD = "для тебе•";
-    let w = 0, h = 0, dpr = 1;
+    const STEP_X = 11;
+    const STEP_Y = 13;
+
+    let W = 0;
+    let H = 0;
+    let cols = 0;
+    let rows = 0;
+    let zbuf = new Float32Array(0);
+    let time = 0;
+    let paused = false;
+
+    toggleBtn.addEventListener("click", () => {
+      paused = !paused;
+      toggleBtn.textContent = paused ? "Старт" : "Пауза";
+    });
 
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = window.innerWidth;
-      h = window.innerHeight;
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      cols = Math.max(1, Math.floor(W / STEP_X));
+      rows = Math.max(1, Math.floor(H / STEP_Y));
+      zbuf = new Float32Array(cols * rows);
+    }
+
+    function roseSurface(u, v, t) {
+      const petals = 6;
+      const modV = ((petals * v) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const r = 1.0 - 0.5 * Math.pow(1.25 * Math.pow(1 - modV / Math.PI, 2) - 0.25, 2);
+      const x0 = r * Math.sin(u);
+      const y0 = -1.1 * Math.pow(u, 2) * Math.pow(1 - u, 6) * Math.sin(v);
+      const z0 = r * Math.cos(u);
+
+      const angle = v + t * 0.45;
+      const bloom = 0.55 + 0.45 * u;
+      const x = bloom * (x0 * Math.cos(angle) - z0 * Math.sin(angle));
+      const z = bloom * (x0 * Math.sin(angle) + z0 * Math.cos(angle));
+      const y = (u * 1.4 - 0.55) + y0 * 1.6;
+
+      const tilt = 0.55;
+      const yt = y * Math.cos(tilt) - z * Math.sin(tilt);
+      const zt = y * Math.sin(tilt) + z * Math.cos(tilt);
+
+      return { x, y: yt, z: zt, shade: u };
+    }
+
+    function render() {
+      if (!paused) {
+        time += 0.025;
+      }
+
+      zbuf.fill(-Infinity);
+      ctx.fillStyle = "#050205";
+      ctx.fillRect(0, 0, W, H);
+
+      const word = (wordInput.value || "для тебя•");
+      const hue = Number(hueInput.value) || 332;
+      const scale = Math.min(W, H) * 0.34;
+      const cx = cols / 2;
+      const cy = rows / 2 + 1;
+
+      const points = [];
+      const uSteps = 46;
+      const vSteps = 140;
+
+      for (let i = 0; i <= uSteps; i++) {
+        const u = i / uSteps;
+        for (let j = 0; j < vSteps; j++) {
+          const v = (j / vSteps) * Math.PI * 2;
+          const wave = 0.16 * Math.sin(v * 5 + u * 6) * u;
+          const p = roseSurface(u, v + wave, time);
+
+          const pulse = 1 + 0.04 * Math.sin(time * 2.2);
+          const sx = Math.floor(cx + (p.x * pulse * scale) / STEP_X);
+          const sy = Math.floor(cy - (p.y * pulse * scale) / STEP_Y);
+
+          if (sx >= 0 && sx < cols && sy >= 0 && sy < rows) {
+            const idx = sy * cols + sx;
+            if (p.z > zbuf[idx]) {
+              zbuf[idx] = p.z;
+              points.push({ sx, sy, z: p.z, u: p.shade });
+            }
+          }
+        }
+      }
+
+      ctx.font = `600 ${STEP_Y - 1}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = `hsla(${hue}, 100%, 55%, 0.65)`;
+
+      for (let k = 0; k < points.length; k++) {
+        const { sx, sy, z, u } = points[k];
+        if (zbuf[sy * cols + sx] !== z) continue;
+
+        const ch = word[(sx + sy * 3) % word.length];
+        const depthNorm = Math.max(0, Math.min(1, (z + 1.2) / 2.4));
+        const light = 26 + depthNorm * 44 + u * 18;
+
+        ctx.fillStyle = `hsla(${hue}, 92%, ${light}%, 0.96)`;
+        ctx.fillText(ch, sx * STEP_X + STEP_X / 2, sy * STEP_Y + STEP_Y / 2);
+      }
+
+      ctx.shadowBlur = 0;
+      requestAnimationFrame(render);
     }
 
     window.addEventListener("resize", resize);
     resize();
-
-    // Параметрична троянда (роза Родонео + спіраль пелюсток)
-    function roseValue(x, y, t) {
-      const r = Math.hypot(x, y);
-      const a = Math.atan2(y, x);
-      const k = 5;
-      const petal = Math.abs(Math.cos(k * 0.5 * a + t * 0.25));
-      const inner = 0.28 + 0.72 * Math.pow(petal, 0.65);
-      const spiral = 0.85 + 0.15 * Math.cos(r * 9.0 - a * 3.0 - t * 1.1);
-      const outer = 1.05 - 0.35 * Math.pow(r, 2.2);
-      return (inner * spiral * outer) - r * 0.72;
-    }
-
-    function draw(now) {
-      const t = now * 0.001;
-      const cx = w * 0.5;
-      const cy = h * 0.48;
-      const size = Math.min(w, h) * 0.46;
-
-      ctx.fillStyle = "#050306";
-      ctx.fillRect(0, 0, w, h);
-
-      const stepX = 7.5;
-      const stepY = 12;
-      ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      const cols = Math.ceil(size / stepX);
-      const rows = Math.ceil(size / stepY);
-
-      for (let iy = -rows; iy <= rows; iy++) {
-        const py = cy + iy * stepY;
-        const ny = (py - cy) / size;
-
-        for (let ix = -cols; ix <= cols; ix++) {
-          const px = cx + ix * stepX;
-          const nx = (px - cx) / size;
-
-          const v = roseValue(nx, ny, t);
-          if (v <= 0.04) continue;
-
-          const shade = Math.min(1, v * 1.45);
-          const ch = WORD[Math.abs(ix * 2 + iy * 3) % WORD.length];
-
-          const r = Math.round(70 + 185 * Math.pow(shade, 0.8));
-          const g = Math.round(10 + 115 * Math.pow(shade, 2.4));
-          const b = Math.round(45 + 165 * Math.pow(shade, 1.3));
-
-          ctx.fillStyle = `rgba(${r},${g},${b},${(0.25 + 0.75 * shade).toFixed(3)})`;
-          ctx.fillText(ch, px, py);
-        }
-      }
-
-      requestAnimationFrame(draw);
-    }
-
-    requestAnimationFrame(draw);
+    render();
   </script>
 </body>
 </html>
